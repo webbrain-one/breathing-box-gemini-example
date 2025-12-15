@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Breathing Box Relaxation Widget</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            background-color: #f3f4f6; /* Gray-100 */
+            font-family: 'Helvetica Neue', Arial, sans-serif;
+            margin: 0;
+            overflow: hidden; /* Prevent scrollbars during resize */
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+        }
+
+        #widget-container {
+            background: white;
+            padding: 2rem;
+            border-radius: 1rem;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+            text-align: center;
+            width: 100%;
+            max-width: 600px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        canvas {
+            display: block;
+            margin: 0 auto;
+        }
+
+        /* Custom Slider Styling */
+        input[type=range] {
+            -webkit-appearance: none;
+            width: 100%;
+            background: transparent;
+        }
+
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 20px;
+            width: 20px;
+            border-radius: 50%;
+            background: #60a5fa; /* Blue-400 */
+            cursor: pointer;
+            margin-top: -8px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+        }
+
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 4px;
+            cursor: pointer;
+            background: #e5e7eb; /* Gray-200 */
+            border-radius: 2px;
+        }
+
+        input[type=range]:focus {
+            outline: none;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="widget-container">
+        <h1 class="text-2xl font-semibold text-gray-700 mb-2">Breathing Box</h1>
+        <p class="text-gray-500 text-sm mb-6">Follow the rhythm to relax.</p>
+
+        <!-- Canvas Container -->
+        <div class="relative w-full aspect-square max-w-[400px] mb-6">
+            <canvas id="breathCanvas"></canvas>
+        </div>
+
+        <!-- Controls -->
+        <div class="w-full max-w-[300px]">
+            <div class="flex justify-between text-sm text-gray-600 mb-2">
+                <span>Fast</span>
+                <span id="speedLabel">4.0s Cycle</span>
+                <span>Slow</span>
+            </div>
+            <input type="range" id="speedSlider" min="2000" max="8000" step="100" value="4000">
+        </div>
+    </div>
+
+    <script>
+        // Configuration
+        const canvas = document.getElementById('breathCanvas');
+        const ctx = canvas.getContext('2d');
+        const slider = document.getElementById('speedSlider');
+        const speedLabel = document.getElementById('speedLabel');
+
+        // State
+        let cycleDuration = 4000; // ms
+        let startTime = null;
+
+        // Constants
+        const BASE_COLOR = '#93C5FD'; // Tailwind Blue-300
+        const TEXT_COLOR = '#1E3A8A'; // Tailwind Blue-900
+        const FONT_FAMILY = '"Helvetica Neue", Arial, sans-serif';
+
+        // Initialization
+        function init() {
+            resizeCanvas();
+            window.addEventListener('resize', resizeCanvas);
+            
+            slider.addEventListener('input', (e) => {
+                cycleDuration = parseInt(e.target.value, 10);
+                speedLabel.textContent = (cycleDuration / 1000).toFixed(1) + 's Cycle';
+            });
+
+            requestAnimationFrame(animate);
+        }
+
+        // Handle high-DPI displays and resizing
+        function resizeCanvas() {
+            const container = canvas.parentElement;
+            const dpr = window.devicePixelRatio || 1;
+            
+            // Set display size (css pixels)
+            canvas.style.width = container.clientWidth + 'px';
+            canvas.style.height = container.clientHeight + 'px';
+            
+            // Set actual size in memory (scaled to account for extra pixel density)
+            canvas.width = container.clientWidth * dpr;
+            canvas.height = container.clientHeight * dpr;
+            
+            // Normalize coordinate system to use css pixels
+            ctx.scale(dpr, dpr);
+        }
+
+        function animate(timestamp) {
+            if (!startTime) startTime = timestamp;
+            
+            // Calculate elapsed time
+            const elapsed = timestamp - startTime;
+            
+            // Calculate phase (0 to 2*PI)
+            // We use a cosine wave shifted so it starts at the bottom (contracted)
+            // Equation: -cos(t) maps -1 (start) to 1 (peak) back to -1 (end)
+            const phase = (elapsed % cycleDuration) / cycleDuration * (Math.PI * 2);
+            
+            // Factor goes from 0 (smallest) to 1 (largest) and back to 0
+            // Using -Math.cos(phase): starts at -1, goes to 1, goes to -1.
+            // Normalize to 0...1: (-Math.cos(phase) + 1) / 2
+            const breathingFactor = (-Math.cos(phase) + 1) / 2;
+
+            // Determine text based on the phase
+            // Phase 0 to PI is inhaling (expanding), PI to 2PI is exhaling (contracting)
+            const isInhaling = phase < Math.PI;
+            const instructionText = isInhaling ? "Breathe in..." : "Breathe out...";
+
+            draw(breathingFactor, instructionText);
+
+            requestAnimationFrame(animate);
+        }
+
+        function draw(factor, text) {
+            // Clear canvas
+            const width = canvas.width / (window.devicePixelRatio || 1);
+            const height = canvas.height / (window.devicePixelRatio || 1);
+            ctx.clearRect(0, 0, width, height);
+
+            const centerX = width / 2;
+            const centerY = height / 2;
+            
+            // Box Calculations
+            const maxBoxSize = Math.min(width, height) * 0.7; // Max size is 70% of canvas
+            const minBoxSize = maxBoxSize * 0.4; // Min size is 40% of max size
+            
+            const currentSize = minBoxSize + (maxBoxSize - minBoxSize) * factor;
+            const halfSize = currentSize / 2;
+
+            // Draw Box
+            ctx.fillStyle = BASE_COLOR;
+            // Add a soft glow
+            ctx.shadowBlur = 20;
+            ctx.shadowColor = "rgba(147, 197, 253, 0.6)";
+            
+            // Draw rounded rectangle logic (simplified for square visual)
+            ctx.beginPath();
+            ctx.roundRect(centerX - halfSize, centerY - halfSize, currentSize, currentSize, 20);
+            ctx.fill();
+            
+            // Reset shadow for text
+            ctx.shadowBlur = 0;
+
+            // Draw Text
+            ctx.fillStyle = isLight(BASE_COLOR) ? '#1e3a8a' : '#ffffff'; // Contrast text color
+            ctx.font = `bold 24px ${FONT_FAMILY}`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(text, centerX, centerY);
+        }
+        
+        // Helper to check brightness (though we fixed the color, good for robustness)
+        function isLight(colorHex) {
+            const hex = colorHex.replace('#', '');
+            const r = parseInt(hex.substr(0, 2), 16);
+            const g = parseInt(hex.substr(2, 2), 16);
+            const b = parseInt(hex.substr(4, 2), 16);
+            const brightness = ((r * 299) + (g * 587) + (b * 114)) / 1000;
+            return brightness > 155;
+        }
+
+        // Start the application
+        init();
+
+    </script>
+</body>
+</html>
+
